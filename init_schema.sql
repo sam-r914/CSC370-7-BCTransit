@@ -102,7 +102,7 @@ CREATE TABLE `proposed_changes` (
   PRIMARY KEY (`user_id`,`date_time`),
   KEY `stop_id` (`stop_id`),
   KEY `reviewed_by` (`reviewed_by`),
-  CONSTRAINT `proposed_changes_ibfk_1` FOREIGN KEY (`stop_id`) REFERENCES `bus_stop` (`stop_id`) ON DELETE CASCADE,
+  CONSTRAINT `proposed_changes_ibfk_1` FOREIGN KEY (`stop_id`) REFERENCES `bus_stop` (`stop_id`),
   CONSTRAINT `proposed_changes_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`),
   CONSTRAINT `proposed_changes_ibfk_3` FOREIGN KEY (`reviewed_by`) REFERENCES `privileged_user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -120,7 +120,7 @@ CREATE TABLE `ratings` (
   `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `average` double(10,2) GENERATED ALWAYS AS ((`sum` / `count`)) VIRTUAL,
   PRIMARY KEY (`stop_id`,`type`),
-  CONSTRAINT `fk_ratings_stop` FOREIGN KEY (`stop_id`) REFERENCES `bus_stop` (`stop_id`) ON DELETE CASCADE
+  CONSTRAINT `fk_ratings_stop` FOREIGN KEY (`stop_id`) REFERENCES `bus_stop` (`stop_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
@@ -134,8 +134,8 @@ CREATE TABLE `route_stops` (
   `position_index` int NOT NULL,
   PRIMARY KEY (`route_id`, `position_index`),
   KEY `FK_route` (`route_id`),
-  CONSTRAINT `FK_route` FOREIGN KEY (`route_id`) REFERENCES `bus_route` (`route_id`) ON DELETE CASCADE,
-  CONSTRAINT `FK_stop` FOREIGN KEY (`stop_id`) REFERENCES `bus_stop` (`stop_id`) ON DELETE CASCADE
+  CONSTRAINT `FK_route` FOREIGN KEY (`route_id`) REFERENCES `bus_route` (`route_id`),
+  CONSTRAINT `FK_stop` FOREIGN KEY (`stop_id`) REFERENCES `bus_stop` (`stop_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
@@ -149,7 +149,7 @@ CREATE TABLE `tf_accessibility` (
   `value` tinyint(1) DEFAULT NULL,
   `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`stop_id`,`name`),
-  CONSTRAINT `tf_accessibility_ibfk_1` FOREIGN KEY (`stop_id`) REFERENCES `bus_stop` (`stop_id`) ON DELETE CASCADE
+  CONSTRAINT `tf_accessibility_ibfk_1` FOREIGN KEY (`stop_id`) REFERENCES `bus_stop` (`stop_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
@@ -171,28 +171,49 @@ CREATE TABLE `user` (
 /*!50003 DROP PROCEDURE IF EXISTS `privileged_update_change` */;
 DELIMITER ;;
 CREATE DEFINER=`root`@`localhost` PROCEDURE `privileged_update_change`(
-		IN p_user_id INT,
-		IN p_stop_id INT,
-    IN p_type VARCHAR(20),
+		IN p_reviewer_id INT,
+		IN p_target_user_id INT,
+    IN p_date_time DATETIME,
 		IN p_new_status VARCHAR(20)
 )
 BEGIN
+    DECLARE v_stop_id INT;
+    DECLARE v_type VARCHAR(20);
+    DECLARE v_value TINYINT(1);
+
 		IF NOT EXISTS (
-			SELECT 1 FROM `privileged_user` WHERE `user_id` = p_user_id
+			SELECT 1 FROM `privileged_user` WHERE `user_id` = p_reviewer_id
 		) THEN
 			SIGNAL SQLSTATE '45000'
 			SET MESSAGE_TEXT = 'Access Denied: Only a privileged user can make changes to a proposed change.';
 		END IF;
+
+    IF p_new_status NOT IN ('pending', 'approved', 'denied') THEN
+      SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Invalid status: must be pending, approved or denied.';
+    END IF;
+
+    SELECT `stop_id`, `type`, `value`
+    INTO v_stop_id, v_type, v_value
+    FROM `proposed_changes`
+    WHERE `user_id` = p_target_user_id
+    AND `date_time` = p_date_time;
+
+    IF v_stop_id IS NULL THEN 
+      SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Proposed change not found.';
+    END IF;
+
 		UPDATE `proposed_changes`
 		SET `status` = p_new_status,
-			`reviewed_by` = p_user_id
-		WHERE `stop_id` = p_stop_id AND `type` = p_type;
-    IF p_new_status = 'approved' THEN
-      UPDATE `tf_accessibility` t
-      JOIN `proposed_changes` p
-        ON t.stop_id = p.stop_id AND t.name = p.type AND p.stop_id = p_stop_id
-      SET t.value = p.value 
-      WHERE t.stop_id = p.stop_id AND t.name = p.type;
+			`reviewed_by` = p_reviewer_id
+		WHERE `user_id` = p_target_user_id
+    AND `date_time` = p_date_time;
+
+    IF p_new_status = 'approved' AND v_stop_id IS NOT NULL THEN
+      UPDATE `tf_accessibility`
+      SET `value` = v_value 
+      WHERE `stop_id` = v_stop_id AND `name` = v_type;
     END IF;
 END ;;
 DELIMITER ;
