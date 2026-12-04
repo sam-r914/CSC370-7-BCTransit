@@ -208,7 +208,6 @@ GRANT SELECT ON bctransit.bus_route TO 'viewer';
 GRANT SELECT ON bctransit.bus_stop TO 'viewer';
 GRANT SELECT ON bctransit.route_stops TO 'viewer';
 GRANT SELECT ON bctransit.ratings TO 'viewer';
-GRANT INSERT ON bctransit.ratings TO 'viewer';
 GRANT SELECT ON bctransit.tf_accessibility TO 'viewer';
 GRANT SELECT ON bctransit.proposed_changes TO 'viewer';
 GRANT SELECT (user_id) ON bctransit.user TO 'viewer';
@@ -218,6 +217,7 @@ GRANT INSERT ON bctransit.proposed_changes TO 'viewer';
 -- Privileged privileges
 GRANT 'viewer' TO 'privileged';
 GRANT EXECUTE ON PROCEDURE bctransit.privileged_update_change TO 'privileged';
+GRANT SELECT ON bctransit.user TO 'privileged';
 GRANT SELECT ON bctransit.privileged_user TO 'privileged';
 GRANT UPDATE ON bctransit.proposed_changes TO 'privileged';
 GRANT UPDATE ON bctransit.tf_accessibility TO 'privileged';
