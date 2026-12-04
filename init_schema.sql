@@ -197,3 +197,43 @@ BEGIN
 END ;;
 DELIMITER ;
 
+-- ==========================================
+-- DATABASE ROLES & ACCESS HIERARCHY
+-- ==========================================
+
+CREATE ROLE IF NOT EXISTS 'viewer', 'privileged', 'admin';
+
+-- Viewer privileges
+GRANT SELECT ON bctransit.bus_route TO 'viewer';
+GRANT SELECT ON bctransit.bus_stop TO 'viewer';
+GRANT SELECT ON bctransit.route_stops TO 'viewer';
+GRANT SELECT ON bctransit.ratings TO 'viewer';
+GRANT INSERT ON bctransit.ratings TO 'viewer';
+GRANT SELECT ON bctransit.tf_accessibility TO 'viewer';
+GRANT SELECT ON bctransit.proposed_changes TO 'viewer';
+GRANT SELECT (user_id) ON bctransit.user TO 'viewer';
+GRANT UPDATE (count, sum) ON bctransit.ratings TO 'viewer';
+GRANT INSERT ON bctransit.proposed_changes TO 'viewer';
+
+-- Privileged privileges
+GRANT 'viewer' TO 'privileged';
+GRANT EXECUTE ON PROCEDURE bctransit.privileged_update_change TO 'privileged';
+GRANT SELECT ON bctransit.privileged_user TO 'privileged';
+GRANT UPDATE ON bctransit.proposed_changes TO 'privileged';
+GRANT UPDATE ON bctransit.tf_accessibility TO 'privileged';
+
+-- Admin privileges
+GRANT 'privileged' TO 'admin';
+GRANT ALL PRIVILEGES ON bctransit.* TO 'admin';
+
+-- Creating Users and Role Assignments
+CREATE USER IF NOT EXISTS 'bct_viewer'@'%' IDENTIFIED BY 'ViewerPass123!';
+CREATE USER IF NOT EXISTS 'bct_priv'@'%' IDENTIFIED BY 'PrivPass123!';
+CREATE USER IF NOT EXISTS 'bct_admin'@'%' IDENTIFIED BY 'AdminPass123!';
+
+GRANT 'viewer' TO 'bct_viewer'@'%';
+GRANT 'privileged' TO 'bct_priv'@'%';
+GRANT 'admin' TO 'bct_admin'@'%';
+
+SET DEFAULT ROLE ALL TO 'bct_viewer'@'%', 'bct_priv'@'%', 'bct_admin'@'%';
+FLUSH PRIVILEGES;
