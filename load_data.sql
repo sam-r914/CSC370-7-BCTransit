@@ -65,3 +65,6 @@ DROP TABLE temp_stops, temp_routes, temp_trips, temp_stop_times;
 /* This code was created with help and feedback from Claude Sonnet 5.5, mostly to deal with repetition 
    and clarify how to work with the GTFS data format, and to reason through the validity of using this
    representative trip method to simplify our data. */
+
+-- Creating indexes for faster lookups and simpler/faster index creation
+CREATE INDEX `stop_positions` ON `bus_stop` (`latitude`, `longitude`)

@@ -171,29 +171,90 @@ CREATE TABLE `user` (
 /*!50003 DROP PROCEDURE IF EXISTS `privileged_update_change` */;
 DELIMITER ;;
 CREATE DEFINER=`root`@`localhost` PROCEDURE `privileged_update_change`(
-		IN p_user_id INT,
-		IN p_stop_id INT,
-    IN p_type VARCHAR(20),
+		IN p_reviewer_id INT,
+		IN p_target_user_id INT,
+    IN p_date_time DATETIME,
 		IN p_new_status VARCHAR(20)
 )
 BEGIN
+    DECLARE v_stop_id INT;
+    DECLARE v_type VARCHAR(20);
+    DECLARE v_value TINYINT(1);
+
 		IF NOT EXISTS (
-			SELECT 1 FROM `privileged_user` WHERE `user_id` = p_user_id
+			SELECT 1 FROM `privileged_user` WHERE `user_id` = p_reviewer_id
 		) THEN
 			SIGNAL SQLSTATE '45000'
 			SET MESSAGE_TEXT = 'Access Denied: Only a privileged user can make changes to a proposed change.';
 		END IF;
+
+    IF p_new_status NOT IN ('pending', 'approved', 'denied') THEN
+      SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Invalid status: must be pending, approved or denied.';
+    END IF;
+
+    SELECT `stop_id`, `type`, `value`
+    INTO v_stop_id, v_type, v_value
+    FROM `proposed_changes`
+    WHERE `user_id` = p_target_user_id
+    AND `date_time` = p_date_time;
+
+    IF v_stop_id IS NULL THEN 
+      SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Proposed change not found.';
+    END IF;
+
 		UPDATE `proposed_changes`
 		SET `status` = p_new_status,
-			`reviewed_by` = p_user_id
-		WHERE `stop_id` = p_stop_id AND `type` = p_type;
-    IF p_new_status = 'approved' THEN
-      UPDATE `tf_accessibility` t
-      JOIN `proposed_changes` p
-        ON t.stop_id = p.stop_id AND t.name = p.type AND p.stop_id = p_stop_id
-      SET t.value = p.value 
-      WHERE t.stop_id = p.stop_id AND t.name = p.type;
+			`reviewed_by` = p_reviewer_id
+		WHERE `user_id` = p_target_user_id
+    AND `date_time` = p_date_time;
+
+    IF p_new_status = 'approved' AND v_stop_id IS NOT NULL THEN
+      UPDATE `tf_accessibility`
+      SET `value` = v_value 
+      WHERE `stop_id` = v_stop_id AND `name` = v_type;
     END IF;
 END ;;
 DELIMITER ;
 
+-- ==========================================
+-- DATABASE ROLES & ACCESS HIERARCHY
+-- ==========================================
+
+CREATE ROLE IF NOT EXISTS 'viewer', 'privileged', 'admin';
+
+-- Viewer privileges
+GRANT SELECT ON bctransit.bus_route TO 'viewer';
+GRANT SELECT ON bctransit.bus_stop TO 'viewer';
+GRANT SELECT ON bctransit.route_stops TO 'viewer';
+GRANT SELECT ON bctransit.ratings TO 'viewer';
+GRANT SELECT ON bctransit.tf_accessibility TO 'viewer';
+GRANT SELECT ON bctransit.proposed_changes TO 'viewer';
+GRANT SELECT (user_id) ON bctransit.user TO 'viewer';
+GRANT UPDATE (count, sum) ON bctransit.ratings TO 'viewer';
+GRANT INSERT ON bctransit.proposed_changes TO 'viewer';
+
+-- Privileged privileges
+GRANT 'viewer' TO 'privileged';
+GRANT EXECUTE ON PROCEDURE bctransit.privileged_update_change TO 'privileged';
+GRANT SELECT ON bctransit.user TO 'privileged';
+GRANT SELECT ON bctransit.privileged_user TO 'privileged';
+GRANT UPDATE ON bctransit.proposed_changes TO 'privileged';
+GRANT UPDATE ON bctransit.tf_accessibility TO 'privileged';
+
+-- Admin privileges
+GRANT 'privileged' TO 'admin';
+GRANT ALL PRIVILEGES ON bctransit.* TO 'admin';
+
+-- Creating Users and Role Assignments
+CREATE USER IF NOT EXISTS 'bct_viewer'@'%' IDENTIFIED BY 'ViewerPass123!';
+CREATE USER IF NOT EXISTS 'bct_priv'@'%' IDENTIFIED BY 'PrivPass123!';
+CREATE USER IF NOT EXISTS 'bct_admin'@'%' IDENTIFIED BY 'AdminPass123!';
+
+GRANT 'viewer' TO 'bct_viewer'@'%';
+GRANT 'privileged' TO 'bct_priv'@'%';
+GRANT 'admin' TO 'bct_admin'@'%';
+
+SET DEFAULT ROLE ALL TO 'bct_viewer'@'%', 'bct_priv'@'%', 'bct_admin'@'%';
+FLUSH PRIVILEGES;
