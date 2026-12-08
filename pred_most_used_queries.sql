@@ -25,7 +25,7 @@ JOIN bus_route br ON rs.route_id = br.route_id
 WHERE rs.stop_id = 100000
 ORDER BY br.route_id;
 
--- Search stops by name or approximate bounding box (lat/lon) -- TOOK SIGNIFICANTLY LONGER THAN WITHOUT BOUNDING BOX PREVIOUS QUERY -- INDEXED
+-- Search stops by name or approximate bounding box (lat/lon)
 SELECT stop_id, stop_name, latitude, longitude
 FROM bus_stop
 WHERE stop_name LIKE '%Douglas%'

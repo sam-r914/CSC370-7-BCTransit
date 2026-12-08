@@ -67,4 +67,9 @@ DROP TABLE temp_stops, temp_routes, temp_trips, temp_stop_times;
    representative trip method to simplify our data. */
 
 -- Creating indexes for faster lookups and simpler/faster index creation
-CREATE INDEX `stop_positions` ON `bus_stop` (`latitude`, `longitude`)
+-- Cleanup query on old non-pending proposals
+CREATE INDEX `idx_proposed_changes_date_time_status` ON `proposed_changes` (`date_time`, `status`);
+-- Ratings lookups by type/stop
+CREATE INDEX `idx_ratings_type_average` ON `ratings` (`type`, `average`, `count`, `stop_id`);
+-- Querying status and type
+CREATE INDEX `idx_p_changes_pending_type` ON `proposed_changes` (`status`, `type`, `stop_id`);
