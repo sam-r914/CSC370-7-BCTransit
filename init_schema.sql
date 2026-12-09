@@ -180,6 +180,7 @@ BEGIN
     DECLARE v_stop_id INT;
     DECLARE v_type VARCHAR(20);
     DECLARE v_value TINYINT(1);
+    DECLARE v_status VARCHAR(20);
 
 		IF NOT EXISTS (
 			SELECT 1 FROM `privileged_user` WHERE `user_id` = p_reviewer_id
@@ -218,7 +219,11 @@ BEGIN
 END ;;
 DELIMITER ;
 
-/*!50003 DROP PROCEDURE IF EXISTS `privileged_update_change` */;
+/* Copying the transaction version of privileged_update_change here so that it gets 
+    loaded in when the container is created
+*/
+
+DROP PROCEDURE IF EXISTS `privileged_update_change`;
 DELIMITER ;;
 CREATE DEFINER=`root`@`localhost` PROCEDURE `privileged_update_change`(
     IN p_reviewer_id INT,
@@ -285,6 +290,19 @@ BEGIN
     COMMIT;
 
 END ;;
+DELIMITER ;
+
+/* Automatically clean up old proposed changes */
+DELIMITER ;;
+
+CREATE EVENT remove_old_entries
+ON SCHEDULE EVERY 1 DAY
+STARTS '2026-12-01 02:00:00' DO
+BEGIN
+    DELETE FROM proposed_changes
+    WHERE date_time < DATE_SUB(NOW(), INTERVAL 14 DAY)
+    AND status <> 'pending';
+END;;
 DELIMITER ;
 
 -- ==========================================
