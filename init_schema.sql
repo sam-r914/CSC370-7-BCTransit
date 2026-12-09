@@ -180,7 +180,6 @@ BEGIN
     DECLARE v_stop_id INT;
     DECLARE v_type VARCHAR(20);
     DECLARE v_value TINYINT(1);
-    DECLARE v_status VARCHAR(20);
 
 		IF NOT EXISTS (
 			SELECT 1 FROM `privileged_user` WHERE `user_id` = p_reviewer_id
@@ -235,6 +234,7 @@ BEGIN
     DECLARE v_stop_id INT;
     DECLARE v_type VARCHAR(20);
     DECLARE v_value TINYINT(1);
+    DECLARE v_status VARCHAR(20);
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
