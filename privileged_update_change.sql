@@ -10,14 +10,16 @@ BEGIN
     DECLARE v_stop_id INT;
     DECLARE v_type VARCHAR(20);
     DECLARE v_value TINYINT(1);
+    DECLARE v_status VARCHAR(20);
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
+        RESIGNAL;
     END;
 
-    SET TRANSACTION READ WRITE 
-        ISOLATION LEVEL READ COMMITTED;
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED,
+        READ WRITE;
     START TRANSACTION;
 
     IF NOT EXISTS (
@@ -32,12 +34,17 @@ BEGIN
         SET MESSAGE_TEXT = 'Invalid status: must be pending, approved or denied.';
     END IF;
 
-    SELECT `stop_id`, `type`, `value`
-    INTO v_stop_id, v_type, v_value
+    SELECT `stop_id`, `type`, `value`, `status`
+    INTO v_stop_id, v_type, v_value, v_status
     FROM `proposed_changes`
     WHERE `user_id` = p_target_user_id
-    AND `date_time` = p_date_time;
+    AND `date_time` = p_date_time
     FOR UPDATE;
+
+    IF v_status NOT IN ('pending') THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Cannot change the status of a proposal that has already been approved or denied.';
+    END IF;
 
     IF v_stop_id IS NULL THEN 
         SIGNAL SQLSTATE '45000'
@@ -55,6 +62,8 @@ BEGIN
         SET `value` = v_value 
         WHERE `stop_id` = v_stop_id AND `name` = v_type;
     END IF;
+
+    COMMIT;
 
 END ;;
 DELIMITER ;
